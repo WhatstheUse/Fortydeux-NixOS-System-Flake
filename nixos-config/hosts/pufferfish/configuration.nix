@@ -60,7 +60,9 @@
     memoryPercent = 40;
   };
 
-  # iMac 12,2 specific hardware configuration
+  # iMac 12,2 specific configuration: hardware-specific and slowdown prevention
+  nix.optimise.automatic = lib.mkForce false;
+  
   # Hardware: Intel Core i5-2400, AMD Radeon HD 6970M + Intel HD Graphics
   # Display: 2560x1440 built-in, 12GB RAM
 

@@ -63,7 +63,7 @@
   nix.gc = {
     automatic = true;
     dates = "weekly";
-    options = "--delete-older-than 20d";
+    options = "--delete-older-than 90d";
   };
   # system.autoUpgrade.enable = false; 
 
