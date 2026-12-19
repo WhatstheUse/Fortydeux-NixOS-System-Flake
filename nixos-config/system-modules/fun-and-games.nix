@@ -88,7 +88,7 @@ in
 
   # Enable ALVR - wireless PC VR streaming via SteamVR
   programs.alvr = {
-    enable = true;
+    enable = false;
     openFirewall = true;
   };
 

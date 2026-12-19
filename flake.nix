@@ -44,6 +44,12 @@
       url = "github:AsahiRocks/scroll-flake";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Konveyor (KWin scrolling tiling effect) - package and settings schema
+    konveyor = {
+      url = "github:DevL0rd/Konveyor";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
+    };
     #OpenLogi - Logitech peripheral manager
     openlogi = {
       url = "github:AprilNEA/OpenLogi?dir=packaging";

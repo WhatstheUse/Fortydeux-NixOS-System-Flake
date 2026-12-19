@@ -32,7 +32,7 @@ in
 
   config = mkIf (cfg.enable && sessionEnabled) {
 
-    wayland.windowManager.river = {
+    wayland.windowManager.river-classic = {
       enable = true;
       package = pkgs.river-classic;
       systemd.enable = true;

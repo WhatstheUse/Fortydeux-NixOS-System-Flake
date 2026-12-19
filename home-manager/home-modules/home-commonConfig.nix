@@ -739,7 +739,26 @@
     yazi = {
       enable = true;
       shellWrapperName = "y";
+      plugins = {
+        inherit (pkgs.yaziPlugins) vcs-files;
+        git = {
+          package = pkgs.yaziPlugins.git;
+          setup = true; # generates require("git"):setup() in init.lua
+        };
+      };
+      keymap = {
+        mgr.prepend_keymap = [
+          { on = [ "g" "c" ]; run = "plugin vcs-files"; desc = "Show Git file changes"; }
+        ];
+      };
       settings = {
+        plugin = {
+          # Register git.yazi as a fetcher for files and directories
+          prepend_fetchers = [
+            { url = "*"; run = "git"; group = "git"; }
+            { url = "*/"; run = "git"; group = "git"; }
+          ];
+        };
         opener = {
           # Org files - Neovim as default, but other editors available
           org-edit = [
@@ -917,48 +936,7 @@
     caffeine.enable = lib.mkForce false;
 
     tomat.enable = true;
-    
-  #   walker = {
-  #     enable = true;
-  #     settings =  {
-  #         app_launch_prefix = "";
-  #         as_window = false;
-  #         close_when_open = false;
-  #         disable_click_to_close = false;
-  #         force_keyboard_focus = false;
-  #         hotreload_theme = false;
-  #         locale = "";
-  #         monitor = "";
-  #         terminal_title_flag = "";
-  #         theme = "default";
-  #         timeout = 0;
-  #       };
-  #   };
   };
-
-  # systemd.user.services."caffeine-ng" =
-  #   let
-  #     caffeineLauncher = pkgs.writeShellScript "launch-caffeine-ng" ''
-  #       if [[ ${"$"}{XDG_CURRENT_DESKTOP:-} == *KDE* ]]; then
-  #         exec ${pkgs.caffeine-ng}/bin/caffeine
-  #       else
-  #         exit 0
-  #       fi
-  #     '';
-  #   in {
-  #   Unit = {
-  #     Description = "Caffeine-ng (conditional launch)";
-  #     PartOf = [ "graphical-session.target" ];
-  #     After = [ "graphical-session.target" ];
-  #   };
-  #   Service = {
-  #     ExecStart = caffeineLauncher;
-  #     Restart = "on-failure";
-  #   };
-  #   Install = {
-  #     WantedBy = [ "graphical-session.target" ];
-  #   };
-  # };
 
   systemd.user.services."import-wayland-environment" =
     let
