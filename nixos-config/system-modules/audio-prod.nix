@@ -1,6 +1,25 @@
 # audio-prod.nix - Professional Audio Configuration with PipeWire + JACK compatibility
 { lib, pkgs, inputs, username, ... }:
 
+let
+  # Wrap a JACK client so it loads PipeWire's JACK emulation libraries
+  # (libjack.so from pkgs.pipewire.jack) instead of jack2's, for that
+  # process only. This is the replacement for the deprecated
+  # `services.pipewire.jack.enable`, which set LD_LIBRARY_PATH globally
+  # for every process. Equivalent to launching the app as `pw-jack <app>`.
+  withPipewireJack = pkg:
+    pkgs.symlinkJoin {
+      name = "${pkg.pname}-pw-jack";
+      paths = [ pkg ];
+      buildInputs = [ pkgs.makeWrapper ];
+      postBuild = ''
+        for bin in $out/bin/*; do
+          wrapProgram "$bin" \
+            --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [ pkgs.pipewire.jack ]}"
+        done
+      '';
+    };
+in
 {
   imports = [
     inputs.musnix.nixosModules.musnix
@@ -61,9 +80,15 @@
     alsa.support32Bit = true;
     pulse.enable = true;
     wireplumber.enable = true;
-    
-    # Enable JACK compatibility
-    jack.enable = true;
+
+    # JACK compatibility: do NOT set `jack.enable = true` here. It is
+    # deprecated because it introduces global impurity via a system-wide
+    # LD_LIBRARY_PATH pointing at PipeWire's JACK libraries. Instead,
+    # pkgs.pipewire.jack (below) provides the `pw-jack` wrapper, and
+    # JACK-only applications are wrapped with it where necessary
+    # (see `withPipewireJack` above and home-commonConfig.nix). For
+    # anything not wrapped, launch it manually as `pw-jack <app>`,
+    # e.g. `pw-jack jack_lsp`.
 
     # Low-latency configuration for professional audio
     extraConfig.pipewire."99-professional-audio" = {
@@ -140,11 +165,15 @@
   # Professional audio packages
   environment.systemPackages = with pkgs; [
     # Core audio tools
-    qjackctl           # JACK control GUI
+    pipewire.jack      # PipeWire JACK libs + pw-jack wrapper (replaces services.pipewire.jack.enable)
+    (withPipewireJack qjackctl) # JACK control GUI, via PipeWire JACK
     crosspipe          # PipeWire graph GTK4/Libadwaita GUI
     pavucontrol        # PulseAudio/PipeWire volume control
-    
+
     # JACK ecosystem
+    # NOTE: jack2's jackd must not be started - PipeWire is the sound
+    # server. The client tools are kept for use through pw-jack,
+    # e.g. `pw-jack jack_lsp` / `pw-jack jack_connect`.
     jack2              # JACK audio connection kit
     jack-example-tools # JACK utilities (jack_lsp, etc.)
     libjack2           # JACK library
@@ -161,9 +190,12 @@
     yabridge           # Windows VST bridge - Wine 32-bit linking failure in nixpkgs
     yabridgectl        # yabridge control utility
 
+    # Plugin host, via PipeWire JACK (all carla* binaries are wrapped;
+    # they would otherwise talk to a real jackd that is not running)
+    (withPipewireJack carla)
+
     # Development tools (commented out due to build issues)
     # zrythm           # DAW - currently has build issues due to Cython/Python3.13 incompatibility
-    carla            # Plugin host - currently has build issues due to Python3.13 incompatibility
   ];
 
   # Environment variables for audio applications

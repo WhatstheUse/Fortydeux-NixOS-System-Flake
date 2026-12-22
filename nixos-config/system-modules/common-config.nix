@@ -177,9 +177,11 @@
     alsa.enable = true;
     alsa.support32Bit = true;
     pulse.enable = true;
-    wireplumber.enable = true; 
-    # If you want to use JACK applications, uncomment this
-    # jack.enable = true;
+    wireplumber.enable = true;
+    # For JACK applications, do NOT enable services.pipewire.jack.enable:
+    # it is deprecated (global LD_LIBRARY_PATH impurity). Instead install
+    # pkgs.pipewire.jack and launch JACK apps via `pw-jack <app>`, or wrap
+    # the app - see audio-prod.nix and home-commonConfig.nix.
     
     # Enable screen capture support for OBS/portal integration
     extraConfig.pipewire."10-screen-capture" = {

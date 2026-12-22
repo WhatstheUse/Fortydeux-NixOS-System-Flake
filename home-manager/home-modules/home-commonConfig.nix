@@ -49,6 +49,33 @@
               --add-flags "--password-store=kwallet6"
           '';
         };
+
+      # JACK clients on PipeWire: services.pipewire.jack.enable is
+      # deprecated (global LD_LIBRARY_PATH), so PipeWire's JACK libraries
+      # (pkgs.pipewire.jack, which also provides the `pw-jack` wrapper)
+      # are applied per-application instead.
+      #
+      # REAPER (src: pkgs/reaper/package.nix): its `jackLibrary` option
+      # defaults to libjack2; substituting pipewire.jack puts PipeWire's
+      # libjack.so on REAPER's library path in place of jack2's.
+      reaperWithPipewireJack =
+        pkgs.reaper.override { jackLibrary = pkgs.pipewire.jack; };
+
+      # Patchance has no such option and hardcodes libjack2, so wrap it:
+      # prefixing LD_LIBRARY_PATH with pipewire.jack makes its libjack
+      # load PipeWire's emulation. Equivalent to `pw-jack patchance`.
+      patchanceWithPipewireJack =
+        pkgs.symlinkJoin {
+          name = "patchance-pw-jack";
+          paths = [ pkgs.patchance ];
+          buildInputs = [ pkgs.makeWrapper ];
+          postBuild = ''
+            for bin in $out/bin/*; do
+              wrapProgram "$bin" \
+                --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [ pkgs.pipewire.jack ]}"
+            done
+          '';
+        };
     in (with pkgs; [
     # XDG Desktop Portal backends - Required for file choosers and other portal features
     xdg-desktop-portal-gtk
@@ -104,7 +131,7 @@
     nvchecker # New version checker for software
     # obs-studio #Screen recorder       
     pandoc # Conversion between document formats
-    patchance # JACK Patchbay GUI
+    # patchance # replaced by patchanceWithPipewireJack below (PipeWire JACK)
     pdfarranger # GTK4 GUI for arranging, merging, and working with PDF documents
     pdfgrep # Commandline utility to search text in PDF files
     pdfchain # GUI for using pdftk - requires pdftk
@@ -114,7 +141,7 @@
     pyradio # Curses based internet radio
     radio-cli # Simple radio CLI written in rust
     readest # Modern, feature-rich eBook reader
-    reaper # Reaper DAW
+    # reaper # replaced by reaperWithPipewireJack below (PipeWire JACK)
     retext # Editor for Markdown and reStructuredText
     satty # Modern Screenshot Annotation tool
     # shotcut #Open-source cross-platform video editor
@@ -163,7 +190,7 @@
     zenmap # Official NMAP security scanner GUI
     
     
-  ]) ++ [ signalDesktopWithKwallet ];
+  ]) ++ [ signalDesktopWithKwallet reaperWithPipewireJack patchanceWithPipewireJack ];
     # # It is sometimes useful to fine-tune packages, for example, by applying
     # # overrides. You can do that directly here, just don't forget the
     # # parentheses. Maybe you want to install Nerd Fonts with a limited number of
