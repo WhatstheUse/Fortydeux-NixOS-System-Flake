@@ -23,6 +23,9 @@
   # release notes.
   home.stateVersion = "23.11"; # Please read the comment before changing.
 
+  home.backupFileExtension = "backup";
+  home.overwriteBackup = true;
+
   # The home.packages option allows you to install Nix packages into your
   # environment.
   nixpkgs.config.allowUnfree = true;

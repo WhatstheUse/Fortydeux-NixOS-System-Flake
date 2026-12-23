@@ -17,6 +17,12 @@
     inputs.openlogi.nixosModules.default
   ];
 
+  # NixOS-module counterpart of `home.backupFileExtension` /
+  # `home.overwriteBackup` in home-commonConfig.nix (which covers
+  # standalone `home-manager switch --flake` runs)
+  home-manager.backupFileExtension = "backup";
+  home-manager.overwriteBackup = true;
+
   # Keep the upstream module, which also starts the OpenLogi agent at login.
   disabledModules = [ "programs/openlogi.nix" ];
 
