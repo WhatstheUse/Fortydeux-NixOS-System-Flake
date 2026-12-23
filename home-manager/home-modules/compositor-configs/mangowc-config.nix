@@ -12,7 +12,7 @@ let
   # uninitialized wlr_output_state for 2nd+ monitors). Re-apply scale/position
   # via wlr-randr after reload to restore correct display settings.
   reloadScript = pkgs.writeShellScript "mango-reload" ''
-    mmsg -d reload_config
+    mmsg dispatch reload_config || exit $?
     sleep 0.3
     # Re-apply monitor settings that reload_config may have reset
     if wlr-randr 2>/dev/null | grep -q "eDP-1"; then
@@ -114,61 +114,60 @@ in
       # ========================================
       # Autostart
       # ========================================
-      exec-once=bash ~/.config/mango/autostart.sh
-      exec-once=noctalia
-      # exec-once=lxqt-policykit-agent  # UWSM: now managed by polkit-agent systemd service
+      exec_once=bash ~/.config/mango/autostart.sh
+      exec_once=noctalia
 
       # ========================================
       # Monitor configuration
       # ========================================
-      # Discover connected monitors and their native modes with: mmsg -O or wlr-randr
-      # Format: monitorrule=name:NAME,width:W,height:H,refresh:R,x:X,y:Y,scale:S
+      # Discover connected monitors and their native modes with: mmsg get all-monitors or wlr-randr
+      # Format: monitor_rule=name:NAME,width:W,height:H,refresh:R,x:X,y:Y,scale:S
       # Note: 'name' supports regex. Never use negative x/y coordinates.
       # Rules only apply when the named monitor is connected.
 
       # Surface Book 2 15" laptop display (archerfish/killifish)
       # Native: 3240x2160; at scale 2, logical width = 1620
-      monitorrule=name:eDP-1,width:3240,height:2160,refresh:60,x:0,y:0,scale:2
+      monitor_rule=name:eDP-1,width:3240,height:2160,refresh:60,x:0,y:0,scale:2
 
       # External monitor via dock (reported as DP-1 on archerfish)
       # Sceptre F27 1920x1080; positioned right of eDP-1 logical edge
-      monitorrule=name:DP-1,width:1920,height:1080,refresh:75,x:1620,y:0,scale:1
+      monitor_rule=name:DP-1,width:1920,height:1080,refresh:75,x:1620,y:0,scale:1
 
       # Secondary monitor via HDMI (for setups where external reports as HDMI-A-1)
-      monitorrule=name:HDMI-A-1,width:1920,height:1080,refresh:60,x:1620,y:0,scale:1
+      monitor_rule=name:HDMI-A-1,width:1920,height:1080,refresh:60,x:1620,y:0,scale:1
 
       # ========================================
       # General settings
       # ========================================
-      borderpx=2
-      gappih=5
-      gappiv=5
-      gappoh=10
-      gappov=10
+      border_px=2
+      gap_inner_horizontal=5
+      gap_inner_vertical=5
+      gap_outer_horizontal=10
+      gap_outer_vertical=10
       border_radius=6
 
       # Colors (0xRRGGBBAA format)
-      focuscolor=${if cfg.enableStylix then "0x${config.lib.stylix.colors.base0D}ff" else "0x33ccffff"}
-      bordercolor=${if cfg.enableStylix then "0x${config.lib.stylix.colors.base01}ff" else "0x595959ff"}
-      rootcolor=${if cfg.enableStylix then "0x${config.lib.stylix.colors.base00}ff" else "0x002b36ff"}
-      urgentcolor=${if cfg.enableStylix then "0x${config.lib.stylix.colors.base08}ff" else "0xad401fff"}
-      scratchpadcolor=${if cfg.enableStylix then "0x${config.lib.stylix.colors.base0E}ff" else "0x516c93ff"}
+      focus_color=${if cfg.enableStylix then "0x${config.lib.stylix.colors.base0D}ff" else "0x33ccffff"}
+      border_color=${if cfg.enableStylix then "0x${config.lib.stylix.colors.base01}ff" else "0x595959ff"}
+      root_color=${if cfg.enableStylix then "0x${config.lib.stylix.colors.base00}ff" else "0x002b36ff"}
+      urgent_color=${if cfg.enableStylix then "0x${config.lib.stylix.colors.base08}ff" else "0xad401fff"}
+      scratchpad_color=${if cfg.enableStylix then "0x${config.lib.stylix.colors.base0E}ff" else "0x516c93ff"}
 
       # Cursor
       cursor_size=${if cfg.enableStylix then toString config.stylix.cursor.size else "32"}
       cursor_theme=${if cfg.enableStylix then config.stylix.cursor.name else "phinger-cursors-light"}
 
       # Focus and cursor behavior
-      sloppyfocus=1
-      warpcursor=1
+      sloppy_focus=1
+      warp_cursor=1
       cursor_hide_timeout=5
       focus_cross_monitor=1
       view_current_to_back=1
 
       # Layout
-      default_mfact=0.55
-      default_nmaster=1
-      smartgaps=0
+      default_master_factor=0.55
+      default_master_count=1
+      smart_gaps=0
       new_is_master=1
       no_border_when_single=1
       circle_layout=center_tile,tile,right_tile,vertical_tile,scroller,vertical_scroller,grid,vertical_grid,deck,vertical_deck,monocle,tgmix
@@ -184,20 +183,23 @@ in
       # ========================================
       repeat_rate=50
       repeat_delay=600
-      numlockon=1
+      numlock_on=1
       xkb_rules_layout=us
 
       # Touchpad
       tap_to_click=1
       trackpad_natural_scrolling=1
-      disable_while_typing=1
-      click_method=2
+      trackpad_disable_while_typing=1
+      trackpad_click_method=2
       drag_lock=1
 
       # Mouse
       mouse_natural_scrolling=1
-      accel_profile=2
-      accel_speed=0.0
+      mouse_accel_profile=2
+      mouse_accel_speed=0.0
+
+      # Touchscreen fallback for surfaces that do not accept native touch
+      touch_enable_mouse_emulation=1
 
       # Floating window snapping
       enable_floating_snap=1
@@ -222,7 +224,7 @@ in
       shadow_only_floating=1
       shadows_size=10
       shadows_blur=15
-      shadowscolor=${if cfg.enableStylix then "0x${config.lib.stylix.colors.base00}70" else "0x00000070"}
+      shadows_color=${if cfg.enableStylix then "0x${config.lib.stylix.colors.base00}70" else "0x00000070"}
 
       focused_opacity=1.0
       unfocused_opacity=1.0
@@ -232,43 +234,43 @@ in
       # ========================================
       enable_hotarea=1
       hotarea_size=10
-      overviewgappi=5
-      overviewgappo=30
+      overview_gap_inner=5
+      overview_gap_outer=30
 
       # ========================================
       # Tag rules (per-tag default layouts)
       # ========================================
-      tagrule=id:1,layout_name:tile
-      tagrule=id:2,layout_name:tile
-      tagrule=id:3,layout_name:scroller
+      tag_rule=id:1,layout_name:tile
+      tag_rule=id:2,layout_name:tile
+      tag_rule=id:3,layout_name:scroller
 
       # ========================================
       # Window rules
       # ========================================
       # Float dialog-like apps
-      windowrule=isfloating:1,appid:pavucontrol
-      windowrule=isfloating:1,appid:nm-connection-editor
-      windowrule=isfloating:1,appid:blueman-manager
-      windowrule=isfloating:1,appid:xdg-desktop-portal-gtk
-      windowrule=isfloating:1,appid:wleave
-      windowrule=isfloating:1,appid:wlogout
-      windowrule=isfloating:1,appid:lxqt-policykit
-      windowrule=isfloating:1,title:Authentication Required
-      windowrule=isfloating:1,appid:bitwarden
+      window_rule=is_floating:1,app_id:pavucontrol
+      window_rule=is_floating:1,app_id:nm-connection-editor
+      window_rule=is_floating:1,app_id:blueman-manager
+      window_rule=is_floating:1,app_id:xdg-desktop-portal-gtk
+      window_rule=is_floating:1,app_id:wleave
+      window_rule=is_floating:1,app_id:wlogout
+      window_rule=is_floating:1,app_id:lxqt-policykit
+      window_rule=is_floating:1,title:Authentication Required
+      window_rule=is_floating:1,app_id:bitwarden
 
       # Terminal swallowing (GUI apps launched from terminal absorb it)
-      # windowrule=isterm:1,appid:kitty
-      # windowrule=isterm:1,appid:foot
-      # windowrule=isterm:1,appid:footclient
-      # windowrule=isterm:1,appid:Alacritty
+      # window_rule=is_term:1,app_id:kitty
+      # window_rule=is_term:1,app_id:foot
+      # window_rule=is_term:1,app_id:footclient
+      # window_rule=is_term:1,app_id:Alacritty
 
       # Float foot as a dropdown-style terminal (matches Niri config)
-      windowrule=isfloating:1,appid:foot
-      windowrule=isfloating:1,appid:footclient
+      window_rule=is_floating:1,app_id:foot
+      window_rule=is_floating:1,app_id:footclient
 
       # Per-app opacity
-      windowrule=unfocused_opacity:0.95,appid:kitty
-      windowrule=unfocused_opacity:0.95,appid:foot
+      window_rule=unfocused_opacity:0.95,app_id:kitty
+      window_rule=unfocused_opacity:0.95,app_id:foot
 
       # ========================================
       # Keybindings (modeled after Niri config)
@@ -413,7 +415,7 @@ in
 
       # Scroller layout controls
       bind=SUPER,E,switch_proportion_preset,
-      bind=SUPER+SHIFT,E,set_proportion,1.0
+      bind=SUPER+CTRL,E,set_proportion,1.0
 
       # Dynamic gaps
       bind=SUPER,equal,incgaps,1
@@ -422,7 +424,7 @@ in
 
       # ---- Scratchpad ----
       bind=ALT,Z,toggle_scratchpad,
-      bind=SUPER+I,minimized,
+      bind=SUPER,I,minimized,
       bind=SUPER+SHIFT,I,restore_minimized,
 
       # ---- Voice dictation - Momentary ----
@@ -478,7 +480,7 @@ in
       gesturebind=NONE,down,4,toggleoverview,0
 
       # ---- Key mode: resize ----
-      keymode=resize
+      key_mode=resize
       bind=NONE,H,smartresizewin,left
       bind=NONE,L,smartresizewin,right
       bind=NONE,K,smartresizewin,up
@@ -491,7 +493,7 @@ in
       bind=NONE,Return,setkeymode,default
 
       # Back to default mode for main bindings
-      keymode=default
+      key_mode=default
 
       # Enter resize mode
       bind=SUPER,M,setkeymode,resize
