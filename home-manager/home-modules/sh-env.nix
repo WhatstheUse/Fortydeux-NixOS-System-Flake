@@ -38,6 +38,9 @@
   };
   programs.television = {
     enable = true;
+    package = pkgs.television.overrideAttrs (old: {
+      postInstall = builtins.replaceStrings [ "/assets/tv.1" ] [ "/release/assets/tv.1" ] old.postInstall;
+    });
   };
   # Session variables and shell aliases
   home = {
@@ -81,7 +84,7 @@
     };
   #Shell-related packages
   home.packages = (with pkgs; [
-    devenv #Fast, Declarative, Reproducible, and Composable Developer Environments
+    # devenv #Fast, Declarative, Reproducible, and Composable Developer Environments
     starship
     lsd
     eza
