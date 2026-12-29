@@ -88,6 +88,8 @@
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
     in {
+      packages.${system}.rebuild-wizard = pkgs.callPackage ./scripts/rebuild-wizard.nix {};
+
       nixosConfigurations = {
         #--Archerfish host--#
       	archerfish-nixos = lib.nixosSystem {

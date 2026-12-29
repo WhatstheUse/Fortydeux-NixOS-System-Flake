@@ -120,6 +120,7 @@
     kdePackages.qtwayland # Qt6 Wayland support
     # ranger # File manager with minimalistic curses interface
     ripgrep # Utility that combines the usability of The Silver Searcher with the raw speed of grep
+    (callPackage ../../scripts/rebuild-wizard.nix {})
     wget # Tool for retrieving files using HTTP, HTTPS, and FTP
 
   ];

@@ -125,6 +125,27 @@ I now daily drive Niri, Sway, and Hyprland equally, so Hyprland is no longer the
 
 For all compositors, you'll find the configurations within `home-manager/home-modules/compositor-configs/`. Check the respective config files to see full keybinding lists and customize your setup.
 
+### USB scratch space for Nix builds
+
+The shared NixOS and Home Manager configurations install `rebuild-wizard` on PATH. Run it from the flake checkout to see the current scratch status and free space, choose NixOS or Home Manager, then choose the internal disk or an external USB drive for temporary build files. For NixOS, **Switch** activates the new generation now and sets it as the boot default. **Boot** sets it as the default for your next reboot. Home Manager uses `switch`. The wizard offers the current checkout and hostname as rebuild defaults and lets you change them.
+
+```bash
+rebuild-wizard
+```
+
+Use ext4, Btrfs, XFS, or F2FS on a USB drive. The picker displays the detected filesystem and reports unsupported formats such as exFAT and FAT32. The tool mounts the selected partition at `/mnt/nix-scratch` and creates a `build` directory as needed. The drive can hold other files. Its filesystem root and the scratch directory need to be root-owned and writable only by root. If the desktop already mounted the partition, unmount it in the file manager first.
+
+One setup serves any local build using the systemd-managed Nix daemon. Cache downloads and finished outputs still use `/nix/store`. The wizard reuses an active USB scratch drive or prompts for one. Choosing the internal disk disables a scratch drive managed by this tool before rebuilding.
+
+After a USB-backed rebuild, the wizard asks whether to unmount the drive or leave scratch enabled. It disables scratch and unmounts the drive after 30 minutes without a choice. The wizard authorizes cleanup with sudo before rebuilding, so the prompt can outlast sudo's credential cache. Both enabling and disabling scratch restart the daemon. If another Nix job is active or the drive is busy, cleanup reports the problem so you can retry before unplugging. The daemon override is temporary and disappears on reboot.
+
+```bash
+rebuild-wizard list
+rebuild-wizard enable /dev/sda1
+rebuild-wizard status
+rebuild-wizard disable
+```
+
 ### Cross-Compositor Keybindings (Mostly Consistent):
 
 **Application Launchers:**
