@@ -938,9 +938,8 @@
     };
     zellij = {
       enable = true;
-      settings = {
-        # theme = "dracula";
-      };
+      # Leave Herdr's default prefix available in every Zellij mode.
+      settings.keybinds.unbind = [ "Ctrl b" ];
     };
     satty = {
       enable = true;
