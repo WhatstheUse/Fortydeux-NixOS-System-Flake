@@ -771,6 +771,9 @@
     radio-active = {
       enable = true;
     };
+    tuios = {
+      enable = true;
+    };
     yazi = {
       enable = true;
       shellWrapperName = "y";

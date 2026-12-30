@@ -21,6 +21,15 @@
   # Fish Shell
   programs.fish = {
     enable = true;
+    shellInit = ''
+      # Remote logins may omit the runtime directory used by local sessions.
+      if not set -q XDG_RUNTIME_DIR
+        set -l runtime_dir /run/user/(id -u)
+        if test -d "$runtime_dir"
+          set -gx XDG_RUNTIME_DIR "$runtime_dir"
+        end
+      end
+    '';
     interactiveShellInit = ''
       set fish_greeting
 
