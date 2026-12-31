@@ -1,41 +1,21 @@
 { config, lib, pkgs, ... }:
 let
-  # Wrapper scripts that use the original daemons but output via ydotool
-  dictate-fw-ptt-stop-plasma = pkgs.writeShellScriptBin "dictate-fw-ptt-stop-plasma" ''
-    SOCKET="/tmp/faster-whisper-daemon.sock"
-    
-    # Check if daemon is running and responsive
-    if [ ! -S "$SOCKET" ] || ! echo "status" | ${pkgs.socat}/bin/socat -T 2 - UNIX-CONNECT:"$SOCKET" >/dev/null 2>&1; then
-      echo "Faster-whisper daemon not responsive" >&2
-      exit 1
-    fi
-    
-    # Send stop command and get transcription result (with timeout)
-    TEXT="$(echo "stop" | ${pkgs.socat}/bin/socat -T 30 -t 30 - UNIX-CONNECT:"$SOCKET" | head -1)"
-    
-    # Type the result using ydotool instead of wtype
-    if [ -n "$TEXT" ] && [ "$TEXT" != "ok" ] && [ "$TEXT" != "no_result" ]; then
-      ${pkgs.ydotool}/bin/ydotool type -- "$TEXT"
-    fi
-  '';
+  notifications = import ./dictation-notifications.nix { inherit pkgs lib; };
 
-  dictate-wc-ptt-stop-plasma = pkgs.writeShellScriptBin "dictate-wc-ptt-stop-plasma" ''
-    SOCKET="/tmp/whisper-cpp-daemon.sock"
-    
-    # Check if daemon is running and responsive
-    if [ ! -S "$SOCKET" ] || ! echo "status" | ${pkgs.socat}/bin/socat -T 2 - UNIX-CONNECT:"$SOCKET" >/dev/null 2>&1; then
-      echo "Whisper-cpp daemon not responsive" >&2
-      exit 1
-    fi
-    
-    # Send stop command and get transcription result (with timeout)
-    TEXT="$(echo "stop" | ${pkgs.socat}/bin/socat -T 30 -t 30 - UNIX-CONNECT:"$SOCKET" | head -1)"
-    
-    # Type the result using ydotool instead of wtype
-    if [ -n "$TEXT" ] && [ "$TEXT" != "ok" ] && [ "$TEXT" != "no_result" ]; then
-      ${pkgs.ydotool}/bin/ydotool type -- "$TEXT"
-    fi
-  '';
+  # Wrapper scripts that use the original daemons but output via ydotool
+  dictate-fw-ptt-stop-plasma = notifications.stopScript {
+    name = "dictate-fw-ptt-stop-plasma";
+    socket = "/tmp/faster-whisper-daemon.sock";
+    backend = "Faster-Whisper";
+    typer = [ (lib.getExe' pkgs.ydotool "ydotool") "type" ];
+  };
+
+  dictate-wc-ptt-stop-plasma = notifications.stopScript {
+    name = "dictate-wc-ptt-stop-plasma";
+    socket = "/tmp/whisper-cpp-daemon.sock";
+    backend = "whisper.cpp";
+    typer = [ (lib.getExe' pkgs.ydotool "ydotool") "type" ];
+  };
 
   # Wrapper toggle scripts that use the original start scripts but plasma stop scripts
   dictate-fw-ptt-toggle-plasma = pkgs.writeShellScriptBin "dictate-fw-ptt-toggle-plasma" ''

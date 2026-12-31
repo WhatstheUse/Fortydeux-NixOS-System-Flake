@@ -1,6 +1,7 @@
 { config, lib, pkgs, ... }:
 let
   whisperPkg = pkgs.whisper-cpp;
+  notifications = import ./dictation-notifications.nix { inherit pkgs lib; };
   
   # Shared Python env - includes all packages needed by both whisper systems  
   pyEnvWhisper = pkgs.python313.withPackages (ps: with ps; [
@@ -15,6 +16,7 @@ let
     export WHISPER_MODEL="${config.services.dictation-whispercpp.model}"
     export WHISPER_MODEL_PATH="${config.services.dictation-whispercpp.modelPath}"
     export WHISPER_LANGUAGE="${config.services.dictation-whispercpp.language}"
+    export PYTHONPATH="${notifications.pythonPath}''${PYTHONPATH:+:$PYTHONPATH}"
     
     echo "DEBUG: WHISPER_MODEL=$WHISPER_MODEL" >&2
     echo "DEBUG: WHISPER_MODEL_PATH=$WHISPER_MODEL_PATH" >&2
@@ -36,6 +38,7 @@ import time
 import numpy as np
 import sounddevice as sd
 import soundfile as sf
+from dictation_notifications import DictationNotification
 
 class WhisperCppDaemon:
     def __init__(self, model_path, language="en"):
@@ -44,6 +47,7 @@ class WhisperCppDaemon:
         self.socket_path = "/tmp/whisper-cpp-daemon.sock"
         self.recording = False
         self.processing = False
+        self.notification = DictationNotification("whisper.cpp")
         self.audio_buffer = []
         self.sample_rate = 16000
         self.min_audio_length = 0.5
@@ -100,6 +104,7 @@ class WhisperCppDaemon:
             )
             self.stream.start()
             self.debug("Audio stream started")
+            self.notification.show("Recording", expiry_ms=120000)
         except Exception as e:
             self.log(f"Failed to start recording: {e}")
             self.recording = False
@@ -119,6 +124,8 @@ class WhisperCppDaemon:
             self.stream.close()
         except Exception as e:
             self.log(f"Error stopping stream: {e}")
+
+        self.notification.show("Transcribing", expiry_ms=35000)
             
         if not self.audio_buffer:
             self.debug("No audio data recorded")
@@ -132,7 +139,6 @@ class WhisperCppDaemon:
         # Skip transcription if too short
         if duration < self.min_audio_length:
             self.debug(f"Audio too short ({duration:.2f}s), skipping")
-            self.processing = False
             return ""
             
         # Memory safety: limit max recording length to 60 seconds
@@ -160,16 +166,13 @@ class WhisperCppDaemon:
                 if result.returncode == 0:
                     text = result.stdout.strip()
                     self.log(f"Result: '{text}'")
-                    self.processing = False
                     return text
                 else:
                     self.log(f"whisper.cpp failed: {result.stderr}")
-                    self.processing = False
                     return ""
                     
             except Exception as e:
                 self.log(f"Transcription failed: {e}")
-                self.processing = False
                 return ""
             finally:
                 # Clean up temp file and audio buffer
@@ -190,9 +193,17 @@ class WhisperCppDaemon:
             if command == "start":
                 self.start_recording()
                 response = "ok"
-            elif command == "stop":
-                result = self.stop_recording_and_transcribe()
+            elif command in ("stop", "stop-with-notification"):
+                result = ""
+                try:
+                    result = self.stop_recording_and_transcribe()
+                finally:
+                    self.processing = False
+                    if command == "stop" or not result:
+                        self.notification.close()
                 response = result if result else "no_result"
+                if command == "stop-with-notification":
+                    response = f"{self.notification.take_id()}\n{response}"
             elif command == "status":
                 uptime = time.time() - self.start_time
                 if self.processing:
@@ -206,6 +217,7 @@ class WhisperCppDaemon:
                 # Auto-shutdown after 24 hours
                 if uptime > 24 * 3600:
                     self.log("Auto-shutdown after 24h uptime")
+                    self.notification.close()
                     response = "shutting_down_old"
                     writer.write(response.encode())
                     await writer.drain()
@@ -214,6 +226,7 @@ class WhisperCppDaemon:
                     os._exit(0)
             elif command == "shutdown":
                 self.log("Shutdown requested")
+                self.notification.close()
                 response = "ok"
                 writer.write(response.encode())
                 await writer.drain()
@@ -231,6 +244,8 @@ class WhisperCppDaemon:
             
         except Exception as e:
             self.log(f"Error handling client: {e}")
+        finally:
+            writer.close()
             
     async def run_server(self):
         """Run the Unix socket server."""
@@ -277,6 +292,8 @@ def main():
     except Exception as e:
         daemon.log(f"Daemon crashed: {e}")
         sys.exit(1)
+    finally:
+        daemon.notification.close()
 
 if __name__ == "__main__":
     main()
@@ -341,23 +358,12 @@ DAEMON_PY
     echo "start" | ${pkgs.socat}/bin/socat -T 5 - UNIX-CONNECT:"$SOCKET" >/dev/null 2>&1
   '';
 
-  dictate-wc-ptt-stop = pkgs.writeShellScriptBin "dictate-wc-ptt-stop" ''
-    SOCKET="/tmp/whisper-cpp-daemon.sock"
-    
-    # Check if daemon is running and responsive
-    if [ ! -S "$SOCKET" ] || ! echo "status" | ${pkgs.socat}/bin/socat -T 2 - UNIX-CONNECT:"$SOCKET" >/dev/null 2>&1; then
-      echo "Whisper-cpp daemon not responsive" >&2
-      exit 1
-    fi
-    
-    # Send stop command and get transcription result (with timeout)
-    TEXT="$(echo "stop" | ${pkgs.socat}/bin/socat -T 30 -t 30 - UNIX-CONNECT:"$SOCKET" | head -1)"
-    
-    # Type the result if not empty
-    if [ -n "$TEXT" ] && [ "$TEXT" != "ok" ] && [ "$TEXT" != "no_result" ]; then
-      ${pkgs.wtype}/bin/wtype -- "$TEXT"
-    fi
-  '';
+  dictate-wc-ptt-stop = notifications.stopScript {
+    name = "dictate-wc-ptt-stop";
+    socket = "/tmp/whisper-cpp-daemon.sock";
+    backend = "whisper.cpp";
+    typer = [ (lib.getExe pkgs.wtype) ];
+  };
   
   # Daemon management scripts
   whisper-cpp-daemon-start = pkgs.writeShellScriptBin "whisper-cpp-daemon-start" ''

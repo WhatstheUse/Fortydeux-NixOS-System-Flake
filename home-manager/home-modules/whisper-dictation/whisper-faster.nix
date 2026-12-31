@@ -1,5 +1,6 @@
 { config, lib, pkgs, ... }:
 let
+  notifications = import ./dictation-notifications.nix { inherit pkgs lib; };
   # Python env with faster-whisper + deps
   py = pkgs.python313.override {
     packageOverrides = self: super: {
@@ -21,6 +22,7 @@ let
     export WHISPER_MODEL="${config.services.dictation-faster.model}"
     export WHISPER_LANGUAGE="${config.services.dictation-faster.language}"
     export WHISPER_DEVICE="${config.services.dictation-faster.device}"
+    export PYTHONPATH="${notifications.pythonPath}''${PYTHONPATH:+:$PYTHONPATH}"
     exec ${pyEnvWhisper}/bin/python - << 'DAEMON_PY'
 #!/usr/bin/env python3
 """
@@ -41,6 +43,7 @@ import numpy as np
 import sounddevice as sd
 import soundfile as sf
 from faster_whisper import WhisperModel
+from dictation_notifications import DictationNotification
 
 class WhisperDaemon:
     def __init__(self, model_size="tiny", language="en", device="cpu"):
@@ -51,6 +54,7 @@ class WhisperDaemon:
         self.socket_path = "/tmp/faster-whisper-daemon.sock"
         self.recording = False
         self.processing = False
+        self.notification = DictationNotification("Faster-Whisper")
         self.audio_buffer = []
         self.sample_rate = 16000
         self.min_audio_length = 0.5  # Minimum 0.5s before transcription
@@ -119,6 +123,7 @@ class WhisperDaemon:
             )
             self.stream.start()
             self.debug("Audio stream started")
+            self.notification.show("Recording", expiry_ms=120000)
         except Exception as e:
             self.log(f"Failed to start recording: {e}")
             self.recording = False
@@ -138,10 +143,11 @@ class WhisperDaemon:
             self.stream.close()
         except Exception as e:
             self.log(f"Error stopping stream: {e}")
+
+        self.notification.show("Transcribing", expiry_ms=35000)
             
         if not self.audio_buffer:
             self.debug("No audio data recorded")
-            self.processing = False
             return ""
             
         # Concatenate audio buffer
@@ -152,7 +158,6 @@ class WhisperDaemon:
         # Skip transcription if too short
         if duration < self.min_audio_length:
             self.debug(f"Audio too short ({duration:.2f}s), skipping")
-            self.processing = False
             return ""
             
         # Memory safety: limit max recording length to 60 seconds
@@ -179,12 +184,10 @@ class WhisperDaemon:
                 
                 result = " ".join(s.text.strip() for s in segments).strip()
                 self.log(f"Result: '{result}'")
-                self.processing = False
                 return result
                 
             except Exception as e:
                 self.log(f"Transcription failed: {e}")
-                self.processing = False
                 return ""
             finally:
                 # Clean up temp file and audio buffer
@@ -205,9 +208,17 @@ class WhisperDaemon:
             if command == "start":
                 self.start_recording()
                 response = "ok"
-            elif command == "stop":
-                result = self.stop_recording_and_transcribe()
+            elif command in ("stop", "stop-with-notification"):
+                result = ""
+                try:
+                    result = self.stop_recording_and_transcribe()
+                finally:
+                    self.processing = False
+                    if command == "stop" or not result:
+                        self.notification.close()
                 response = result if result else "no_result"
+                if command == "stop-with-notification":
+                    response = f"{self.notification.take_id()}\n{response}"
             elif command == "status":
                 uptime = time.time() - self.start_time
                 if self.processing:
@@ -221,6 +232,7 @@ class WhisperDaemon:
                 # Auto-shutdown after 24 hours
                 if uptime > 24 * 3600:
                     self.log("Auto-shutdown after 24h uptime")
+                    self.notification.close()
                     response = "shutting_down_old"
                     writer.write(response.encode())
                     await writer.drain()
@@ -229,6 +241,7 @@ class WhisperDaemon:
                     os._exit(0)
             elif command == "shutdown":
                 self.log("Shutdown requested")
+                self.notification.close()
                 response = "ok"
                 writer.write(response.encode())
                 await writer.drain()
@@ -246,6 +259,8 @@ class WhisperDaemon:
             
         except Exception as e:
             self.log(f"Error handling client: {e}")
+        finally:
+            writer.close()
             
     async def run_server(self):
         """Run the Unix socket server."""
@@ -289,6 +304,8 @@ def main():
     except Exception as e:
         daemon.log(f"Daemon crashed: {e}")
         sys.exit(1)
+    finally:
+        daemon.notification.close()
 
 if __name__ == "__main__":
     main()
@@ -327,23 +344,12 @@ DAEMON_PY
     echo "start" | ${pkgs.socat}/bin/socat -T 5 - UNIX-CONNECT:"$SOCKET" >/dev/null 2>&1
   '';
 
-  dictate-fw-ptt-stop = pkgs.writeShellScriptBin "dictate-fw-ptt-stop" ''
-    SOCKET="/tmp/faster-whisper-daemon.sock"
-    
-    # Check if daemon is running and responsive
-    if [ ! -S "$SOCKET" ] || ! echo "status" | ${pkgs.socat}/bin/socat -T 2 - UNIX-CONNECT:"$SOCKET" >/dev/null 2>&1; then
-      echo "Faster-whisper daemon not responsive" >&2
-      exit 1
-    fi
-    
-    # Send stop command and get transcription result (with timeout)
-    TEXT="$(echo "stop" | ${pkgs.socat}/bin/socat -T 30 -t 30 - UNIX-CONNECT:"$SOCKET" | head -1)"
-    
-    # Type the result if not empty
-    if [ -n "$TEXT" ] && [ "$TEXT" != "ok" ] && [ "$TEXT" != "no_result" ]; then
-      ${pkgs.wtype}/bin/wtype -- "$TEXT"
-    fi
-  '';
+  dictate-fw-ptt-stop = notifications.stopScript {
+    name = "dictate-fw-ptt-stop";
+    socket = "/tmp/faster-whisper-daemon.sock";
+    backend = "Faster-Whisper";
+    typer = [ (lib.getExe pkgs.wtype) ];
+  };
   
   # Daemon management scripts
   faster-whisper-daemon-start = pkgs.writeShellScriptBin "faster-whisper-daemon-start" ''
